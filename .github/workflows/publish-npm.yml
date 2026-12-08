@@ -1,0 +1,86 @@
+# Publishes a release's npm packages: argent-cloud and its
+# @swmansion/argent-cloud-<platform> packages, which the cloud repo's release
+# pipeline packs from the same binaries and attaches to the release as
+# npm-*.tgz, covered by SHA256SUMS. npm trusted publishing (OIDC) authorizes
+# the publish, so no npm token is stored anywhere, and npm records provenance
+# for each package. The release pipeline waits for the packages to appear on
+# npm; if this fails, fix the cause, run it by hand for the tag, and retry
+# that pipeline's publish job.
+#
+# Each package's trusted publisher on npmjs.com names this repository, this
+# workflow file and the `npm` environment, which only the default branch and
+# release tags may deploy to.
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose npm packages to publish, e.g. v1.6.0
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  # One run per release at a time; runs for other releases are not held up.
+  group: publish-npm-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Prereleases are not published; the release pipeline makes none.
+    if: ${{ !github.event.release.prerelease }}
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - name: Check the npm version
+        run: |
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            process.exit(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))) ? 0 : 1);
+          ' "$(npm --version)" || npm install -g npm@^11.5.1
+          npm --version
+
+      - name: Download the release's npm packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release="$(gh release view --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets -- "$TAG")"
+          if [ "$(jq -r '.isDraft or .isPrerelease' <<<"$release")" = true ]; then
+            echo "::error::$TAG is a draft or a prerelease; only published releases are published to npm."
+            exit 1
+          fi
+          if ! jq -e 'any(.assets[].name; test("^npm-.*\\.tgz$"))' <<<"$release" >/dev/null; then
+            # Unless SHA256SUMS says they were meant to be there.
+            if jq -e 'any(.assets[].name; . == "SHA256SUMS")' <<<"$release" >/dev/null &&
+              gh release download --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --output - -- "$TAG" | grep -q ' \*\?npm-.*\.tgz$'; then
+              echo "::error::$TAG's SHA256SUMS lists npm packages the release does not carry."
+              exit 1
+            fi
+            echo "::notice::$TAG carries no npm packages; nothing to publish."
+            echo "SKIP=1" >>"$GITHUB_ENV"
+            exit 0
+          fi
+          gh release download --repo "$GITHUB_REPOSITORY" --dir assets --pattern 'npm-*.tgz' --pattern SHA256SUMS -- "$TAG"
+
+      - name: Publish
+        if: env.SKIP != '1'
+        run: .github/scripts/publish-npm.sh assets "$TAG"
