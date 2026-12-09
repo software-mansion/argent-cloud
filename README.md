@@ -6,17 +6,27 @@ Read the [Argent Cloud docs](https://docs.swmansion.com/argent/docs/cloud/fundam
 
 ## Install
 
+Install the CLI with npm. This needs Node.js 18 or newer, and on a Mac the Apple silicon build of Node.js:
+
+```sh
+npm install -g argent-cloud
+```
+
+On a computer without Node.js, or in CI, use the install script:
+
 ```sh
 curl -fsSL https://github.com/software-mansion/argent-cloud/releases/latest/download/install.sh | sh
 ```
 
-The script installs the latest release to `~/.local/bin/argent-cloud` and checks it against `SHA256SUMS`. If `~/.local/bin` is missing from your `PATH`, the script prints the line to add to your shell profile. If you have `~/.local/bin/sim-remote`, the script replaces it with a link to `argent-cloud`.
+The script installs the latest release to `~/.local/bin/argent-cloud` and checks it against `SHA256SUMS`. If `~/.local/bin` is missing from your `PATH`, the script prints the line to add to your shell profile. If you have `~/.local/bin/sim-remote`, the script replaces it with a link to `argent-cloud`. The npm package installs only the `argent-cloud` name.
 
-To install a specific version, set `ARGENT_CLOUD_VERSION`:
+To install a specific version, add it to the npm command (`npm install -g argent-cloud@1.5.1`) or set `ARGENT_CLOUD_VERSION` for the script:
 
 ```sh
-curl -fsSL https://github.com/software-mansion/argent-cloud/releases/latest/download/install.sh | ARGENT_CLOUD_VERSION=v1.4.0 sh
+curl -fsSL https://github.com/software-mansion/argent-cloud/releases/latest/download/install.sh | ARGENT_CLOUD_VERSION=v1.5.1 sh
 ```
+
+To update to the latest release, run the npm command or the install script again without a version.
 
 Supported platforms:
 
@@ -34,6 +44,10 @@ Download the asset for your platform from the [latest release](https://github.co
 | `argent-cloud-aarch64-apple-darwin`      | macOS, Apple silicon |
 | `argent-cloud-x86_64-unknown-linux-gnu`  | Linux, x86_64        |
 | `argent-cloud-aarch64-unknown-linux-gnu` | Linux, arm64         |
+
+## License
+
+`argent-cloud` is proprietary software of Software Mansion S.A. Releases from 1.5.2 on include the terms as `LICENSE`, and so do the npm packages.
 
 ## Previous name
 
